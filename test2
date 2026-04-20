@@ -1,0 +1,378 @@
+// =============================
+// package.json
+// =============================
+{
+  "name": "micro-advice-app",
+  "private": true,
+  "version": "1.0.0",
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "lint": "next lint"
+  },
+  "dependencies": {
+    "@supabase/supabase-js": "^2.49.8",
+    "next": "15.2.4",
+    "react": "19.0.0",
+    "react-dom": "19.0.0",
+    "stripe": "^18.0.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.13.10",
+    "@types/react": "^19.0.10",
+    "@types/react-dom": "^19.0.4",
+    "typescript": "^5.8.2"
+  }
+}
+
+// =============================
+// tsconfig.json
+// =============================
+{
+  "compilerOptions": {
+    "target": "ES2017",
+    "lib": ["dom", "dom.iterable", "esnext"],
+    "allowJs": false,
+    "skipLibCheck": true,
+    "strict": true,
+    "noEmit": true,
+    "esModuleInterop": true,
+    "module": "esnext",
+    "moduleResolution": "bundler",
+    "resolveJsonModule": true,
+    "isolatedModules": true,
+    "jsx": "preserve",
+    "incremental": true,
+    "plugins": [{ "name": "next" }],
+    "baseUrl": ".",
+    "paths": {
+      "@/*": ["./*"]
+    }
+  },
+  "include": ["next-env.d.ts", "**/*.ts", "**/*.tsx", ".next/types/**/*.ts"],
+  "exclude": ["node_modules"]
+}
+
+// =============================
+// next-env.d.ts
+// =============================
+/// <reference types="next" />
+/// <reference types="next/image-types/global" />
+
+// NOTE: This file should not be edited.
+
+// =============================
+// .env.local.example
+// =============================
+NEXT_PUBLIC_SITE_URL=http://localhost:3000
+NEXT_PUBLIC_SUPABASE_URL=your_supabase_url
+NEXT_PUBLIC_SUPABASE_ANON_KEY=your_supabase_anon_key
+SUPABASE_SERVICE_ROLE_KEY=your_supabase_service_role_key
+STRIPE_SECRET_KEY=sk_test_...
+STRIPE_WEBHOOK_SECRET=whsec_...
+ADMIN_PASSWORD=choose-a-strong-password
+
+// =============================
+// lib/types.ts
+// =============================
+export type AdviceQuestionStatus = "paid" | "answered";
+
+export type AdviceQuestion = {
+  id: string;
+  created_at: string;
+  updated_at: string;
+  name: string;
+  email: string;
+  question: string;
+  answer: string | null;
+  price_cents: number;
+  status: AdviceQuestionStatus;
+  stripe_checkout_session_id: string | null;
+  stripe_payment_intent_id: string | null;
+};
+
+// =============================
+// lib/supabase.ts
+// =============================
+import { createClient } from "@supabase/supabase-js";
+
+function requireEnv(name: string) {
+  const value = process.env[name];
+  if (!value) throw new Error(`Missing environment variable: ${name}`);
+  return value;
+}
+
+export const supabaseBrowser = () =>
+  createClient(
+    requireEnv("NEXT_PUBLIC_SUPABASE_URL"),
+    requireEnv("NEXT_PUBLIC_SUPABASE_ANON_KEY")
+  );
+
+export const supabaseAdmin = () =>
+  createClient(
+    requireEnv("NEXT_PUBLIC_SUPABASE_URL"),
+    requireEnv("SUPABASE_SERVICE_ROLE_KEY"),
+    {
+      auth: { persistSession: false, autoRefreshToken: false },
+    }
+  );
+
+// =============================
+// lib/stripe.ts
+// =============================
+import Stripe from "stripe";
+
+function requireEnv(name: string) {
+  const value = process.env[name];
+  if (!value) throw new Error(`Missing environment variable: ${name}`);
+  return value;
+}
+
+export const stripe = new Stripe(requireEnv("STRIPE_SECRET_KEY"), {
+  apiVersion: "2025-02-24.acacia",
+});
+
+// =============================
+// lib/auth.ts
+// =============================
+import { cookies } from "next/headers";
+
+const COOKIE_NAME = "micro_advice_admin";
+
+export async function isAdminAuthenticated() {
+  const cookieStore = await cookies();
+  return cookieStore.get(COOKIE_NAME)?.value === "yes";
+}
+
+export async function setAdminCookie() {
+  const cookieStore = await cookies();
+  cookieStore.set(COOKIE_NAME, "yes", {
+    httpOnly: true,
+    secure: process.env.NODE_ENV === "production",
+    sameSite: "lax",
+    path: "/",
+    maxAge: 60 * 60 * 24 * 7,
+  });
+}
+
+export async function clearAdminCookie() {
+  const cookieStore = await cookies();
+  cookieStore.set(COOKIE_NAME, "", {
+    httpOnly: true,
+    secure: process.env.NODE_ENV === "production",
+    sameSite: "lax",
+    path: "/",
+    maxAge: 0,
+  });
+}
+
+// =============================
+// app/globals.css
+// =============================
+html, body {
+  margin: 0;
+  padding: 0;
+  font-family: Arial, Helvetica, sans-serif;
+  background: #f8fafc;
+  color: #0f172a;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+a {
+  color: inherit;
+  text-decoration: none;
+}
+
+button, input, textarea {
+  font: inherit;
+}
+
+.container {
+  max-width: 960px;
+  margin: 0 auto;
+  padding: 24px;
+}
+
+.card {
+  background: white;
+  border: 1px solid #e2e8f0;
+  border-radius: 20px;
+  padding: 24px;
+  box-shadow: 0 10px 30px rgba(15, 23, 42, 0.05);
+}
+
+.grid {
+  display: grid;
+  gap: 24px;
+}
+
+.grid-2 {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+@media (max-width: 900px) {
+  .grid-2 {
+    grid-template-columns: 1fr;
+  }
+}
+
+.label {
+  display: block;
+  margin-bottom: 8px;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.input, .textarea {
+  width: 100%;
+  border: 1px solid #cbd5e1;
+  border-radius: 14px;
+  padding: 12px 14px;
+  background: white;
+}
+
+.textarea {
+  min-height: 140px;
+  resize: vertical;
+}
+
+.button {
+  border: 0;
+  background: #0f172a;
+  color: white;
+  border-radius: 14px;
+  padding: 12px 18px;
+  cursor: pointer;
+}
+
+.button.secondary {
+  background: white;
+  color: #0f172a;
+  border: 1px solid #cbd5e1;
+}
+
+.button[disabled] {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.stack > * + * {
+  margin-top: 16px;
+}
+
+.muted {
+  color: #475569;
+}
+
+.badge {
+  display: inline-block;
+  font-size: 12px;
+  padding: 6px 10px;
+  border-radius: 999px;
+  background: #e2e8f0;
+}
+
+.questionItem {
+  border: 1px solid #e2e8f0;
+  padding: 16px;
+  border-radius: 16px;
+}
+
+.row {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  justify-content: space-between;
+}
+
+pre.code {
+  white-space: pre-wrap;
+  word-break: break-word;
+  background: #0f172a;
+  color: #e2e8f0;
+  padding: 16px;
+  border-radius: 16px;
+  overflow: auto;
+}
+
+// =============================
+// app/layout.tsx
+// =============================
+import "./globals.css";
+import React from "react";
+
+export const metadata = {
+  title: "Micro Advice App",
+  description: "Ask one question for $0.50",
+};
+
+export default function RootLayout({ children }: { children: React.ReactNode }) {
+  return (
+    <html lang="en">
+      <body>{children}</body>
+    </html>
+  );
+}
+
+// =============================
+// app/page.tsx
+// =============================
+import Link from "next/link";
+
+export default function HomePage() {
+  return (
+    <main className="container">
+      <div className="grid grid-2" style={{ alignItems: "start" }}>
+        <section className="card stack">
+          <div>
+            <div className="badge">Paid advice</div>
+            <h1 style={{ fontSize: 40, marginBottom: 10 }}>Ask me one question for $0.50</h1>
+            <p className="muted">
+              Submit your question, pay fifty cents, and I’ll reply personally.
+            </p>
+          </div>
+          <div>
+            <Link href="/ask" className="button" style={{ display: "inline-block" }}>
+              Ask a question
+            </Link>
+          </div>
+        </section>
+        <section className="card stack">
+          <h2 style={{ margin: 0 }}>How it works</h2>
+          <div className="questionItem">1. Write your question</div>
+          <div className="questionItem">2. Pay $0.50 with Stripe</div>
+          <div className="questionItem">3. It appears in your private inbox</div>
+        </section>
+      </div>
+    </main>
+  );
+}
+
+// =============================
+// app/ask/page.tsx
+// =============================
+"use client";
+
+import { FormEvent, useState } from "react";
+
+export default function AskPage() {
+  const [name, setName] = useState("");
+  const [email, setEmail] = useState("");
+  const [question, setQuestion] = useState("");
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function onSubmit(e: FormEvent) {
+    e.preventDefault();
+    setLoading(true);
+    setError(null);
+
+    try {
+      const res = await fetch("/api/create-checkout-session", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name, email, question }
